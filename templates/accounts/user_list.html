@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}User Management | Department Project Planner{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h3 fw-bold mb-1">User Management</h1>
+        <p class="text-muted small mb-0">
+            Review department accounts and manage role-based access permissions.
+        </p>
+    </div>
+</div>
+
+<!-- Optional Role Filter -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-auto">
+                <label for="roleFilter" class="col-form-label fw-semibold small">Filter by role:</label>
+            </div>
+            <div class="col-auto">
+                <select name="role" id="roleFilter" class="form-select form-select-sm">
+                    <option value="">All Roles</option>
+                    <option value="ADMIN" {% if request.GET.role == 'ADMIN' %}selected{% endif %}>Admin</option>
+                    <option value="SUB_DIRECTOR" {% if request.GET.role == 'SUB_DIRECTOR' %}selected{% endif %}>Subdirector</option>
+                    <option value="HEAD_OF_DEPARTMENT" {% if request.GET.role == 'HEAD_OF_DEPARTMENT' %}selected{% endif %}>Head of Department</option>
+                    <option value="TEACHER" {% if request.GET.role == 'TEACHER' %}selected{% endif %}>Teacher</option>
+                    <option value="CONTRIBUTOR" {% if request.GET.role == 'CONTRIBUTOR' %}selected{% endif %}>Contributor</option>
+                    <option value="SUPERVISOR" {% if request.GET.role == 'SUPERVISOR' %}selected{% endif %}>Supervisor</option>
+                    <option value="VIEWER" {% if request.GET.role == 'VIEWER' %}selected{% endif %}>Viewer</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+                {% if request.GET.role %}
+                    <a href="{% url 'accounts:user_list' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Users Table -->
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for account in users %}
+                    <tr>
+                        <td class="fw-semibold">
+                            {{ account.get_full_name|default:"—" }}
+                        </td>
+                        <td>{{ account.username }}</td>
+                        <td>{{ account.email }}</td>
+                        <td>
+                            <span class="badge bg-secondary">{{ account.get_role_display }}</span>
+                        </td>
+                        <td>
+                            {% if account.is_active %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                            {% else %}
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a
+                                href="{% url 'accounts:user_edit' account.pk %}"
+                                class="btn btn-sm btn-outline-primary"
+                            >
+                                Edit Role
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">
+                            No users found matching the selected filter.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if is_paginated %}
+    <nav aria-label="User list pagination" class="mt-4">
+        <ul class="pagination pagination-sm justify-content-center">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.role %}&role={{ request.GET.role }}{% endif %}">
+                        Previous
+                    </a>
+                </li>
+            {% endif %}
+            <li class="page-item disabled">
+                <span class="page-link">
+                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                </span>
+            </li>
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.role %}&role={{ request.GET.role }}{% endif %}">
+                        Next
+                    </a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

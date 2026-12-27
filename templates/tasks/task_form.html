@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if object %}Edit Task{% else %}New Task{% endif %} | Department Project Planner
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-10 col-lg-8">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 fw-bold mb-0">
+                    {% if object %}Edit Task{% else %}Add New Task{% endif %}
+                </h1>
+                {% if project %}
+                    <p class="text-muted small mb-0">
+                        Project: <strong>{{ project.title }}</strong>
+                    </p>
+                {% endif %}
+            </div>
+            <a
+                href="{% if object %}{% url 'tasks:detail' object.pk %}{% elif project %}{% url 'projects:detail' project.pk %}{% else %}{% url 'tasks:list' %}{% endif %}"
+                class="btn btn-outline-secondary btn-sm"
+            >
+                Cancel
+            </a>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="row g-3">
+                        {% for field in form %}
+                            <div class="{% if field.name == 'status' or field.name == 'priority' or field.name == 'assigned_to' or field.name == 'due_date' %}col-md-6{% else %}col-12{% endif %}">
+                                <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
+                                    {{ field.label }}
+                                </label>
+                                {{ field }}
+                                {% if field.help_text %}
+                                    <div class="form-text">{{ field.help_text }}</div>
+                                {% endif %}
+                                {% for error in field.errors %}
+                                    <div class="invalid-feedback d-block">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a
+                            href="{% if object %}{% url 'tasks:detail' object.pk %}{% elif project %}{% url 'projects:detail' project.pk %}{% else %}{% url 'tasks:list' %}{% endif %}"
+                            class="btn btn-light"
+                        >
+                            Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary fw-semibold">
+                            {% if object %}Save Changes{% else %}Create Task{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Apply Bootstrap 5 classes to Django form widgets
+    document.querySelectorAll('form input, form textarea, form select').forEach(el => {
+        if (el.tagName === 'SELECT') {
+            el.classList.add('form-select');
+        } else if (el.type !== 'checkbox' && el.type !== 'hidden') {
+            el.classList.add('form-control');
+        }
+    });
+</script>
+{% endblock %}

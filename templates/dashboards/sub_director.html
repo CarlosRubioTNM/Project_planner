@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}Sub-Director Dashboard | Department Project Planner{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Sub-Director Dashboard</h1>
+        <p class="text-muted small mb-0">
+            Organization-wide visibility across all departments, projects, and overdue tasks.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'projects:create' %}" class="btn btn-primary btn-sm fw-semibold">
+            + New Project
+        </a>
+        <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">
+            Manage Users
+        </a>
+    </div>
+</div>
+
+<!-- Global KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Total Projects</div>
+                <div class="display-6 fw-bold my-1">{{ project_stats.total }}</div>
+                <div class="small text-muted">{{ project_stats.active }} Active</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-md-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Completed Projects</div>
+                <div class="display-6 fw-bold text-success my-1">{{ project_stats.completed }}</div>
+                <div class="small text-muted">{{ project_stats.overdue }} Overdue</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-md-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Total Tasks</div>
+                <div class="display-6 fw-bold my-1">{{ task_stats.total }}</div>
+                <div class="small text-muted">{{ task_stats.in_progress }} In Progress</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-md-3">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Overdue Tasks</div>
+                <div class="display-6 fw-bold text-danger my-1">{{ task_stats.overdue }}</div>
+                <div class="small text-muted">{{ task_stats.done }} Done</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Department Comparison Table -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+        <span class="fw-semibold">Projects &amp; Tasks by Department</span>
+        <a href="{% url 'projects:list' %}" class="small text-decoration-none">View all projects</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Department</th>
+                    <th scope="col" class="text-center">Total Projects</th>
+                    <th scope="col" class="text-center">Active</th>
+                    <th scope="col" class="text-center">Completed</th>
+                    <th scope="col" class="text-center">Overdue Tasks</th>
+                    <th scope="col" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for dept in department_breakdown %}
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">{{ dept.name }}</div>
+                            <span class="badge bg-light text-dark border small">{{ dept.code }}</span>
+                        </td>
+                        <td class="text-center">{{ dept.total_projects }}</td>
+                        <td class="text-center text-primary fw-semibold">{{ dept.active_projects }}</td>
+                        <td class="text-center text-success fw-semibold">{{ dept.completed_projects }}</td>
+                        <td class="text-center">
+                            {% if dept.overdue_tasks > 0 %}
+                                <span class="badge bg-danger rounded-pill">{{ dept.overdue_tasks }}</span>
+                            {% else %}
+                                <span class="text-muted">0</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="{% url 'projects:list' %}?department={{ dept.pk }}" class="btn btn-sm btn-outline-primary">
+                                Filter Projects
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">
+                            No active departments found.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Overdue Tasks Across All Departments -->
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white fw-semibold text-danger py-3">
+        Overdue Tasks (All Departments)
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Task</th>
+                    <th scope="col">Department</th>
+                    <th scope="col">Project</th>
+                    <th scope="col">Assigned To</th>
+                    <th scope="col">Due Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for task in overdue_tasks %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'tasks:detail' task.pk %}" class="fw-semibold text-decoration-none">
+                                {{ task.title }}
+                            </a>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">
+                                {{ task.project.department.code }}
+                            </span>
+                        </td>
+                        <td class="small text-muted">{{ task.project.title }}</td>
+                        <td class="small">
+                            {% if task.assigned_to %}
+                                {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
+                            {% else %}
+                                <span class="text-muted">Unassigned</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-danger fw-semibold small">{{ task.due_date|date:"M d, Y" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            No overdue tasks across any department.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

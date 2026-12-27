@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block title %}Projects | Department Project Planner{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Projects</h1>
+        <p class="text-muted small mb-0">
+            Browse department-wide initiatives and your individual projects.
+        </p>
+    </div>
+    {% if user.role != "VIEWER" %}
+        <a href="{% url 'projects:create' %}" class="btn btn-primary fw-semibold">
+            + New Project
+        </a>
+    {% endif %}
+</div>
+
+<!-- Filters -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-auto">
+                <label for="scopeFilter" class="col-form-label fw-semibold small">Scope:</label>
+            </div>
+            <div class="col-auto">
+                <select name="scope" id="scopeFilter" class="form-select form-select-sm">
+                    <option value="">All Scopes</option>
+                    <option value="DEPARTMENT" {% if request.GET.scope == 'DEPARTMENT' %}selected{% endif %}>Department</option>
+                    <option value="INDIVIDUAL" {% if request.GET.scope == 'INDIVIDUAL' %}selected{% endif %}>Individual</option>
+                </select>
+            </div>
+
+            <div class="col-auto ms-md-2">
+                <label for="statusFilter" class="col-form-label fw-semibold small">Status:</label>
+            </div>
+            <div class="col-auto">
+                <select name="status" id="statusFilter" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    <option value="PLANNING" {% if request.GET.status == 'PLANNING' %}selected{% endif %}>Planning</option>
+                    <option value="ACTIVE" {% if request.GET.status == 'ACTIVE' %}selected{% endif %}>Active</option>
+                    <option value="ON_HOLD" {% if request.GET.status == 'ON_HOLD' %}selected{% endif %}>On Hold</option>
+                    <option value="COMPLETED" {% if request.GET.status == 'COMPLETED' %}selected{% endif %}>Completed</option>
+                    <option value="ARCHIVED" {% if request.GET.status == 'ARCHIVED' %}selected{% endif %}>Archived</option>
+                </select>
+            </div>
+
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+                {% if request.GET.scope or request.GET.status or request.GET.department%}
+                    <a href="{% url 'projects:list' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                {% endif %}
+            </div>
+            <div class="col-auto ms-md-2">
+                <label for="departmentFilter" class="col-form-label fw-semibold small">Department:</label>
+            </div>
+            <div class="col-auto">
+                <select name="department" id="departmentFilter" class="form-select form-select-sm">
+                    <option value="">All Departments</option>
+                    {% for dept in filter_departments %}
+                        <option value="{{ dept.pk }}" {% if request.GET.department == dept.pk|stringformat:"s" %}selected{% endif %}>
+                            {{ dept.name }} ({{ dept.code }})
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Projects Table -->
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Title</th>
+                    <th scope="col">Scope</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Owner</th>
+                    <th scope="col">Due Date</th>
+                    <th scope="col">Department</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for project in projects %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'projects:detail' project.pk %}" class="fw-semibold text-decoration-none">
+                                {{ project.title }}
+                            </a>
+                            {% if project.is_overdue %}
+                                <span class="badge bg-danger ms-1">Overdue</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if project.is_department_project %}
+                                <span class="badge bg-dark">Department</span>
+                            {% else %}
+                                <span class="badge bg-info text-dark">Individual</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-secondary-subtle text-dark border border-secondary-subtle">
+                                {{ project.get_status_display }}
+                            </span>
+                        </td>
+                        <td>{{ project.owner.get_full_name|default:project.owner.username }}</td>
+                        <td>{{ project.due_date|date:"M d, Y"|default:"—" }}</td>
+                        <td>
+                            <span class="badge bg-light text-dark border">
+                                {{ project.department.code }}
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <a href="{% url 'projects:detail' project.pk %}" class="btn btn-sm btn-outline-primary">
+                                View
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">
+                            No projects found.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if is_paginated %}
+    <nav aria-label="Projects pagination" class="mt-4">
+        <ul class="pagination pagination-sm justify-content-center">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.scope %}&scope={{ request.GET.scope }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}&department={{ request.GET.department }}">
+                        Previous
+                    </a>
+                </li>
+            {% endif %}
+            <li class="page-item disabled">
+                <span class="page-link">
+                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                </span>
+            </li>
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.scope %}&scope={{ request.GET.scope }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}&department={{ request.GET.department }}">
+                        Next
+                    </a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

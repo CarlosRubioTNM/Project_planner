@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.title }} | Department Project Planner{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-4 gap-3">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <h1 class="h3 fw-bold mb-0">{{ project.title }}</h1>
+            {% if project.is_department_project %}
+                <span class="badge bg-dark">Department</span>
+            {% else %}
+                <span class="badge bg-info text-dark">Individual</span>
+            {% endif %}
+            {% if project.is_overdue %}
+                <span class="badge bg-danger">Overdue</span>
+            {% endif %}
+        </div>
+        <p class="text-muted small mb-0">
+            Owned by <strong>{{ project.owner.get_full_name|default:project.owner.username }}</strong>
+            &middot; Status: <strong>{{ project.get_status_display }}</strong>
+        </p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'projects:list' %}" class="btn btn-outline-secondary btn-sm">
+            Back to Projects
+        </a>
+        {% if can_manage %}
+            <a href="{% url 'projects:edit' project.pk %}" class="btn btn-outline-primary btn-sm">
+                Edit Project
+            </a>
+            <a href="{% url 'projects:delete' project.pk %}" class="btn btn-outline-danger btn-sm">
+                Delete
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Project Details & Tasks -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white fw-semibold">Description</div>
+            <div class="card-body">
+                {% if project.description %}
+                    <p class="mb-0">{{ project.description|linebreaksbr }}</p>
+                {% else %}
+                    <p class="text-muted fst-italic mb-0">No description provided.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <span class="fw-semibold">Tasks ({{ project.tasks.count }})</span>
+                {% if can_manage %}
+                    <a href="{% url 'tasks:create' project.pk %}" class="btn btn-sm btn-primary">
+                        + Add Task
+                    </a>
+                {% endif %}
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th scope="col">Task</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Priority</th>
+                            <th scope="col">Assigned To</th>
+                            <th scope="col">Due Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for task in project.tasks.all %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'tasks:detail' task.pk %}" class="text-decoration-none fw-semibold">
+                                        {{ task.title }}
+                                    </a>
+                                    {% if task.is_overdue %}
+                                        <span class="badge bg-danger ms-1">Overdue</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary-subtle text-dark border border-secondary-subtle">
+                                        {{ task.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>{{ task.get_priority_display }}</td>
+                                <td>
+                                    {% if task.assigned_to %}
+                                        {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
+                                    {% else %}
+                                        <span class="text-muted">Unassigned</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ task.due_date|date:"M d, Y"|default:"—" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-4">
+                                    No tasks have been added to this project yet.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Metadata & Members -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white fw-semibold">Timeline</div>
+            <div class="card-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-5 text-muted">Start Date</dt>
+                    <dd class="col-7">{{ project.start_date|date:"M d, Y"|default:"Not set" }}</dd>
+
+                    <dt class="col-5 text-muted">Due Date</dt>
+                    <dd class="col-7">{{ project.due_date|date:"M d, Y"|default:"Not set" }}</dd>
+
+                    <dt class="col-5 text-muted">Created</dt>
+                    <dd class="col-7">{{ project.created_at|date:"M d, Y" }}</dd>
+
+                    <dt class="col-5 text-muted">Updated</dt>
+                    <dd class="col-7 mb-0">{{ project.updated_at|date:"M d, Y" }}</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Members ({{ project.members.count }})</div>
+            <ul class="list-group list-group-flush">
+                {% for member in project.members.all %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>{{ member.get_full_name|default:member.username }}</span>
+                        <span class="badge bg-light text-dark border">{{ member.get_role_display }}</span>
+                    </li>
+                {% empty %}
+                    <li class="list-group-item text-muted small">
+                        No additional members assigned.
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
