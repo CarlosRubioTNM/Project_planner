@@ -7,9 +7,69 @@ from django.urls import reverse
 
 from .forms import CustomUserRegistrationForm, UserProfileForm
 from .permissions import head_of_department_required, user_has_role
+from .models import Department
 
 User = get_user_model()
 
+class DepartmentAccountTests(TestCase):
+    def setUp(self):
+        self.dept_cs = Department.objects.create(
+            name="Computer Science", code="CS", is_active=True
+        )
+        self.dept_math = Department.objects.create(
+            name="Mathematics", code="MATH", is_active=True
+        )
+        self.user = User.objects.create_user(
+            username="alice",
+            email="alice@example.edu",
+            password="StrongPassword123!",
+            role=User.Role.CONTRIBUTOR,
+        )
+        self.user.departments.add(self.dept_cs)
+
+    def test_register_form_requires_at_least_one_department(self):
+        form = CustomUserRegistrationForm(
+            data={
+                "first_name": "Bob",
+                "last_name": "Smith",
+                "username": "bobsmith",
+                "email": "bob@example.edu",
+                "password1": "ComplexPass!123",
+                "password2": "ComplexPass!123",
+                "departments": [],  # Empty selection must fail
+            }
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("departments", form.errors)
+
+    def test_register_form_saves_departments_and_defaults_to_viewer(self):
+        form = CustomUserRegistrationForm(
+            data={
+                "first_name": "Carol",
+                "last_name": "Jones",
+                "username": "carolj",
+                "email": "carol@example.edu",
+                "password1": "ComplexPass!123",
+                "password2": "ComplexPass!123",
+                "departments": [self.dept_cs.pk, self.dept_math.pk],
+            }
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        new_user = form.save()
+        self.assertEqual(new_user.role, User.Role.VIEWER)
+        self.assertEqual(new_user.departments.count(), 2)
+
+    def test_user_update_role_form_blocks_empty_departments(self):
+        form = UserProfileForm(
+            instance=self.user,
+            data={
+                "role": User.Role.HEAD_OF_DEPARTMENT,
+                "is_active": True,
+                "departments": [],  # Must fail validation
+            },
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("departments", form.errors)
 
 class CustomUserModelTests(TestCase):
     """Tests for CustomUser model fields, constraints, and role helper properties."""
@@ -84,6 +144,13 @@ class CustomUserModelTests(TestCase):
 class AccountsFormTests(TestCase):
     """Tests for registration and profile update forms."""
 
+    def setUp(self):
+        self.dept = Department.objects.create(
+            name="Computer Science",
+            code="CS",
+            is_active=True,
+        )
+
     def test_registration_form_excludes_role_field(self):
         form = CustomUserRegistrationForm()
         self.assertNotIn("role", form.fields)
@@ -97,10 +164,10 @@ class AccountsFormTests(TestCase):
                 "first_name": "Alex",
                 "last_name": "Rivera",
                 "email": "Alex.Rivera@university.edu",
-                "department": "Computer Science",
                 "employee_or_student_id": "   ",
                 "password1": "ComplexPass123!",
                 "password2": "ComplexPass123!",
+                "departments": [self.dept.pk],
             }
         )
         self.assertTrue(form.is_valid(), form.errors)
@@ -123,6 +190,7 @@ class AccountsFormTests(TestCase):
                 "email": "EXISTING@university.edu",
                 "password1": "ComplexPass123!",
                 "password2": "ComplexPass123!",
+                "departments": [self.dept.pk],
             }
         )
         self.assertFalse(form.is_valid())
@@ -142,8 +210,8 @@ class AccountsFormTests(TestCase):
                 "first_name": "Maria",
                 "last_name": "Gomez-Ruiz",
                 "email": "prof@university.edu",
-                "department": "Mathematics",
                 "employee_or_student_id": "",
+                "departments": [self.dept.pk],
             },
         )
         self.assertTrue(form.is_valid(), form.errors)
@@ -196,6 +264,7 @@ class AccountsViewsTests(TestCase):
     """Integration tests for login, logout, registration, profile, and user management views."""
 
     def setUp(self):
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
         self.password = "StrongPass123!"
         self.head = User.objects.create_user(
             username="head",
@@ -203,12 +272,15 @@ class AccountsViewsTests(TestCase):
             password=self.password,
             role=User.Role.HEAD_OF_DEPARTMENT,
         )
+        self.head.departments.add(self.department)
         self.contributor = User.objects.create_user(
             username="contrib",
             email="contrib@university.edu",
             password=self.password,
             role=User.Role.CONTRIBUTOR,
         )
+        self.contributor.departments.add(self.department)
+
 
     def test_login_redirect_by_role(self):
         login_url = reverse("accounts:login")
@@ -242,7 +314,7 @@ class AccountsViewsTests(TestCase):
                 "first_name": "Jordan",
                 "last_name": "Smith",
                 "email": "jordan@university.edu",
-                "department": "Physics",
+                "departments": [self.department.pk],
                 "employee_or_student_id": "EMP-1001",
                 "password1": "VeryStrongPass99!",
                 "password2": "VeryStrongPass99!",
@@ -298,7 +370,7 @@ class AccountsViewsTests(TestCase):
                 "first_name": self.contributor.first_name,
                 "last_name": self.contributor.last_name,
                 "role": User.Role.TEACHER,
-                "department": self.contributor.department,
+                "departments": list(self.contributor.departments.values_list("pk", flat=True)),
                 "employee_or_student_id": "",
                 "is_active": True,
                 "is_staff": False,
