@@ -108,15 +108,23 @@ class Project(models.Model):
             )
 
         # 2. Enforce MVP business rule: Only Head of Department can create/own department projects
-        if self.scope == self.Scope.DEPARTMENT and self.owner_id:
-            if not self.owner.can_manage_department_projects:
-                raise ValidationError(
-                    {
-                        "scope": _(
-                            "Only the Head of Department is permitted to create and manage department-wide projects."
-                        )
-                    }
-                )
+        if (
+            self.scope == self.Scope.DEPARTMENT
+            and self.owner_id
+            and not (
+                self.owner.is_head_of_department
+                or self.owner.is_sub_director
+                or self.owner.is_admin_role
+            )
+        ):
+            raise ValidationError(
+                {
+                    "scope": (
+                        "Only the Head of Department, Sub-Director, or Admin is permitted "
+                        "to create and manage department-wide projects."
+                    )
+                }
+            )
 
     def save(self, *args, **kwargs) -> None:
         # Ensure clean() validation runs on programmatic saves as well as forms

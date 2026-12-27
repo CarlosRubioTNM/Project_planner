@@ -7,9 +7,63 @@ from django.utils import timezone
 
 from apps.projects.models import Project
 from apps.tasks.models import Task
+from apps.accounts.models import Department
 
 User = get_user_model()
 
+class DashboardRBACTests(TestCase):
+    def setUp(self):
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
+        
+        
+        self.sub_director = User.objects.create_user(
+            username="sub_dir",
+            email="subdir@example.edu",
+            password="Password123!",
+            role=User.Role.SUB_DIRECTOR,
+        )
+        self.sub_director.departments.add(self.department)
+
+        self.head_cs = User.objects.create_user(
+            username="head_cs",
+            email="headcs@example.edu",
+            password="Password123!",
+            role=User.Role.HEAD_OF_DEPARTMENT,
+        )
+        self.head_cs.departments.add(self.department)
+
+        self.contrib_cs = User.objects.create_user(
+            username="contrib_cs",
+            email="contribcs@example.edu",
+            password="Password123!",
+            role=User.Role.CONTRIBUTOR,
+        )
+        self.contrib_cs.departments.add(self.department)
+
+    def test_dashboard_redirects_by_role(self):
+        self.client.force_login(self.sub_director)
+        resp = self.client.get(reverse("dashboards:home"))
+        self.assertRedirects(resp, reverse("dashboards:sub_director"))
+
+        self.client.force_login(self.head_cs)
+        resp = self.client.get(reverse("dashboards:home"))
+        self.assertRedirects(resp, reverse("dashboards:head_of_department"))
+
+        self.client.force_login(self.contrib_cs)
+        resp = self.client.get(reverse("dashboards:home"))
+        self.assertRedirects(resp, reverse("dashboards:contributor"))
+
+    def test_head_of_department_forbidden_from_sub_director_dashboard(self):
+        self.client.force_login(self.head_cs)
+        resp = self.client.get(reverse("dashboards:sub_director"))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_sub_director_dashboard_renders_department_breakdown(self):
+        self.client.force_login(self.sub_director)
+        resp = self.client.get(reverse("dashboards:sub_director"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Sistemas y Computación")
+        self.assertContains(resp, "SyC")
 
 class DashboardsBaseTestCase(TestCase):
     """Shared fixtures for dashboard routing, permissions, and aggregation tests."""
@@ -18,31 +72,36 @@ class DashboardsBaseTestCase(TestCase):
         self.today = timezone.localdate()
         self.yesterday = self.today - timedelta(days=1)
         self.tomorrow = self.today + timedelta(days=1)
-
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
+       
         self.head = User.objects.create_user(
             username="head",
             email="head@university.edu",
             password="StrongPassword123!",
             role=User.Role.HEAD_OF_DEPARTMENT,
         )
+        self.head.departments.add(self.department)
         self.teacher = User.objects.create_user(
             username="teacher",
             email="teacher@university.edu",
             password="StrongPassword123!",
             role=User.Role.TEACHER,
         )
+        self.teacher.departments.add(self.department)
         self.contributor = User.objects.create_user(
             username="contrib",
             email="contrib@university.edu",
             password="StrongPassword123!",
             role=User.Role.CONTRIBUTOR,
         )
+        self.contributor.departments.add(self.department)
         self.viewer = User.objects.create_user(
             username="viewer",
             email="viewer@university.edu",
             password="StrongPassword123!",
             role=User.Role.VIEWER,
         )
+        self.viewer.departments.add(self.department)
 
         # Department projects
         self.dept_active = Project.objects.create(
@@ -51,6 +110,7 @@ class DashboardsBaseTestCase(TestCase):
             status=Project.Status.ACTIVE,
             owner=self.head,
             due_date=self.yesterday,  # Overdue
+            department=self.department,
         )
         self.dept_completed = Project.objects.create(
             title="Past Accreditation",
@@ -58,6 +118,7 @@ class DashboardsBaseTestCase(TestCase):
             status=Project.Status.COMPLETED,
             owner=self.head,
             due_date=self.yesterday,  # Completed, so NOT overdue
+            department=self.department,
         )
 
         # Individual projects
@@ -67,12 +128,14 @@ class DashboardsBaseTestCase(TestCase):
             status=Project.Status.ACTIVE,
             owner=self.teacher,
             due_date=self.tomorrow,
+            department=self.department,
         )
         self.contrib_project = Project.objects.create(
             title="Student Lab Guide",
             scope=Project.Scope.INDIVIDUAL,
             status=Project.Status.PLANNING,
             owner=self.contributor,
+            department=self.department,
         )
 
         # Tasks

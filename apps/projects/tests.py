@@ -8,14 +8,109 @@ from django.utils import timezone
 
 from .forms import ProjectForm
 from .models import Project
+from apps.accounts.models import Department
 
 User = get_user_model()
 
+class MultiDepartmentProjectVisibilityTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.dept_cs = Department.objects.create(name="Sistemas y Computación", code="SyC")
+        self.dept_math = Department.objects.create(name="Ciencias Básicas", code="CB")
+        self.sub_director = User.objects.create_user(
+            username="sub_dir",
+            email="subdir@example.edu",
+            password="Password123!",
+            role=User.Role.SUB_DIRECTOR,
+        )
+        self.sub_director.departments.add(self.dept_cs)
+
+        self.head_cs = User.objects.create_user(
+            username="head_cs",
+            email="headcs@example.edu",
+            password="Password123!",
+            role=User.Role.HEAD_OF_DEPARTMENT,
+        )
+        self.head_cs.departments.add(self.dept_cs)
+
+        self.contrib_cs = User.objects.create_user(
+            username="contrib_cs",
+            email="contribcs@example.edu",
+            password="Password123!",
+            role=User.Role.CONTRIBUTOR,
+        )
+        self.contrib_cs.departments.add(self.dept_cs)
+
+        self.cs_project = Project.objects.create(
+            title="CS Curriculum Update",
+            department=self.dept_cs,
+            scope=Project.Scope.DEPARTMENT,
+            status=Project.Status.ACTIVE,
+            owner=self.head_cs,
+            start_date=self.today,
+            due_date=self.today + timedelta(days=30),
+        )
+        self.math_project = Project.objects.create(
+            title="Math Lab Renovation",
+            department=self.dept_math,
+            scope=Project.Scope.DEPARTMENT,
+            status=Project.Status.ACTIVE,
+            owner=self.sub_director,
+            start_date=self.today,
+            due_date=self.today + timedelta(days=45),
+        )
+
+    def test_head_of_department_cannot_see_other_department_project(self):
+        self.client.force_login(self.head_cs)
+
+        # List view contains only CS project
+        list_resp = self.client.get(reverse("projects:list"))
+        self.assertEqual(list_resp.status_code, 200)
+        self.assertContains(list_resp, self.cs_project.title)
+        self.assertNotContains(list_resp, self.math_project.title)
+
+        # Direct detail access to MATH project is blocked (404 from queryset scoping)
+        detail_resp = self.client.get(
+            reverse("projects:detail", kwargs={"pk": self.math_project.pk})
+        )
+        self.assertEqual(detail_resp.status_code, 404)
+
+    def test_sub_director_sees_all_departments_and_can_filter(self):
+        self.client.force_login(self.sub_director)
+
+        all_resp = self.client.get(reverse("projects:list"))
+        self.assertEqual(all_resp.status_code, 200)
+        self.assertContains(all_resp, self.cs_project.title)
+        self.assertContains(all_resp, self.math_project.title)
+
+        # Filter to MATH only
+        filtered_resp = self.client.get(
+            reverse("projects:list") + f"?department={self.dept_math.pk}"
+        )
+        self.assertNotContains(filtered_resp, self.cs_project.title)
+        self.assertContains(filtered_resp, self.math_project.title)
+
+    def test_project_form_blocks_unauthorized_department(self):
+        form = ProjectForm(
+            user=self.contrib_cs,
+            data={
+                "title": "Cross-Dept Attempt",
+                "description": "Should fail",
+                "department": self.dept_math.pk,  # contrib_cs is only in CS
+                "scope": Project.Scope.INDIVIDUAL,
+                "status": Project.Status.ACTIVE,
+                "start_date": self.today,
+                "due_date": self.today + timedelta(days=10),
+            },
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("department", form.errors)
 
 class ProjectModelTests(TestCase):
     """Tests for Project model validation, scoping rules, and helper methods."""
 
     def setUp(self):
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
         self.head = User.objects.create_user(
             username="head",
             email="head@university.edu",
@@ -46,12 +141,15 @@ class ProjectModelTests(TestCase):
             password="StrongPassword123!",
             role=User.Role.ADMIN,
         )
+        
+        
 
     def test_head_can_create_department_project(self):
         project = Project.objects.create(
             title="Annual Curriculum Review",
             scope=Project.Scope.DEPARTMENT,
             owner=self.head,
+            department=self.department,
         )
         self.assertTrue(project.is_department_project)
         self.assertEqual(
@@ -64,6 +162,7 @@ class ProjectModelTests(TestCase):
                 title="Unauthorized Dept Project",
                 scope=Project.Scope.DEPARTMENT,
                 owner=self.teacher,
+                department=self.department,
             )
         self.assertIn("scope", ctx.exception.message_dict)
 
@@ -76,6 +175,7 @@ class ProjectModelTests(TestCase):
                 owner=self.teacher,
                 start_date=today,
                 due_date=today - timedelta(days=1),
+                department=self.department,
             )
         self.assertIn("due_date", ctx.exception.message_dict)
 
@@ -89,6 +189,7 @@ class ProjectModelTests(TestCase):
             owner=self.teacher,
             due_date=yesterday,
             status=Project.Status.ACTIVE,
+            department=self.department,
         )
         completed_proj = Project.objects.create(
             title="Done Project",
@@ -96,6 +197,7 @@ class ProjectModelTests(TestCase):
             owner=self.teacher,
             due_date=yesterday,
             status=Project.Status.COMPLETED,
+            department=self.department,
         )
         future_proj = Project.objects.create(
             title="Upcoming Project",
@@ -103,6 +205,7 @@ class ProjectModelTests(TestCase):
             owner=self.teacher,
             due_date=tomorrow,
             status=Project.Status.PLANNING,
+            department=self.department,
         )
 
         self.assertTrue(overdue_proj.is_overdue)
@@ -114,12 +217,15 @@ class ProjectModelTests(TestCase):
             title="Department Accreditation",
             scope=Project.Scope.DEPARTMENT,
             owner=self.head,
+            department=self.department,
         )
         private_project = Project.objects.create(
             title="Teacher Research Notes",
             scope=Project.Scope.INDIVIDUAL,
             owner=self.teacher,
+            department=self.department,
         )
+        
         private_project.members.add(self.contributor)
 
         # Department project: everyone authenticated can view; only Head can manage
@@ -201,43 +307,52 @@ class ProjectViewsTests(TestCase):
     """Integration tests for Project CRUD views, scoping, and access control."""
 
     def setUp(self):
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
         self.head = User.objects.create_user(
             username="head",
             email="head@university.edu",
             password="StrongPassword123!",
             role=User.Role.HEAD_OF_DEPARTMENT,
         )
+        self.head.departments.add(self.department)
         self.teacher = User.objects.create_user(
             username="teacher",
             email="teacher@university.edu",
             password="StrongPassword123!",
             role=User.Role.TEACHER,
         )
+        self.teacher.departments.add(self.department)
         self.contributor = User.objects.create_user(
             username="contrib",
             email="contrib@university.edu",
             password="StrongPassword123!",
             role=User.Role.CONTRIBUTOR,
         )
+        self.contributor.departments.add(self.department)
         self.viewer = User.objects.create_user(
             username="viewer",
             email="viewer@university.edu",
             password="StrongPassword123!",
             role=User.Role.VIEWER,
         )
+        self.viewer.departments.add(self.department)
 
         self.dept_project = Project.objects.create(
             title="Department Strategy 2027",
             scope=Project.Scope.DEPARTMENT,
             status=Project.Status.ACTIVE,
             owner=self.head,
+            department=self.department,
         )
         self.teacher_project = Project.objects.create(
             title="AI Lab Course Update",
             scope=Project.Scope.INDIVIDUAL,
             status=Project.Status.PLANNING,
             owner=self.teacher,
+            department=self.department,
         )
+        
+        
 
     def test_project_list_visibility_scoping(self):
         url = reverse("projects:list")
@@ -272,7 +387,7 @@ class ProjectViewsTests(TestCase):
         url = reverse("projects:detail", kwargs={"pk": self.teacher_project.pk})
 
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
         self.client.force_login(self.teacher)
         self.assertEqual(self.client.get(url).status_code, 200)
@@ -291,6 +406,7 @@ class ProjectViewsTests(TestCase):
                 "description": "Update PostgreSQL labs",
                 "scope": Project.Scope.INDIVIDUAL,
                 "status": Project.Status.ACTIVE,
+                "department": self.department.pk
             },
         )
         project = Project.objects.get(title="Database Syllabus Revision")
@@ -309,6 +425,7 @@ class ProjectViewsTests(TestCase):
                 "description": "Department-wide upgrade",
                 "scope": Project.Scope.DEPARTMENT,
                 "status": Project.Status.PLANNING,
+                "department": self.department.pk,
             },
         )
         project = Project.objects.get(title="New Lab Equipment Procurement")
@@ -340,6 +457,7 @@ class ProjectViewsTests(TestCase):
                 "description": "Updated goals",
                 "scope": Project.Scope.DEPARTMENT,
                 "status": Project.Status.ACTIVE,
+                "department": self.department.pk,
             },
         )
         self.assertRedirects(
