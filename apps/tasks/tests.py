@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.projects.models import Project
+from apps.accounts.models import Department
 
 from .forms import TaskForm, TaskStatusUpdateForm
 from .models import Task
@@ -19,36 +20,42 @@ class TaskModelTests(TestCase):
 
     def setUp(self):
         self.today = timezone.localdate()
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
         self.head = User.objects.create_user(
             username="head",
             email="head@university.edu",
             password="StrongPassword123!",
             role=User.Role.HEAD_OF_DEPARTMENT,
         )
+        self.head.departments.add(self.department)
         self.teacher = User.objects.create_user(
             username="teacher",
             email="teacher@university.edu",
             password="StrongPassword123!",
             role=User.Role.TEACHER,
         )
+        self.teacher.departments.add(self.department)
         self.contributor = User.objects.create_user(
             username="contrib",
             email="contrib@university.edu",
             password="StrongPassword123!",
             role=User.Role.CONTRIBUTOR,
         )
+        self.contributor.departments.add(self.department)
         self.viewer = User.objects.create_user(
             username="viewer",
             email="viewer@university.edu",
             password="StrongPassword123!",
             role=User.Role.VIEWER,
         )
+        self.viewer.departments.add(self.department)
 
         self.project = Project.objects.create(
             title="Course Modernization",
             scope=Project.Scope.INDIVIDUAL,
             owner=self.teacher,
             due_date=self.today + timedelta(days=10),
+            department=self.department,
         )
         self.project.members.add(self.contributor)
 
@@ -85,12 +92,14 @@ class TaskModelTests(TestCase):
             title="Missed deadline task",
             due_date=self.today - timedelta(days=1),
             status=Task.Status.IN_PROGRESS,
+            created_by=self.teacher,
         )
         done_past_task = Task.objects.create(
             project=self.project,
             title="Completed past task",
             due_date=self.today - timedelta(days=1),
             status=Task.Status.DONE,
+            created_by=self.teacher,
         )
         self.assertTrue(overdue_task.is_overdue)
         self.assertFalse(done_past_task.is_overdue)
@@ -118,36 +127,42 @@ class TaskFormTests(TestCase):
 
     def setUp(self):
         self.today = timezone.localdate()
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
         self.head = User.objects.create_user(
             username="head",
             email="head@university.edu",
             password="pw",
             role=User.Role.HEAD_OF_DEPARTMENT,
         )
+        self.head.departments.add(self.department)
         self.teacher = User.objects.create_user(
             username="teacher",
             email="teacher@university.edu",
             password="pw",
             role=User.Role.TEACHER,
         )
+        self.teacher.departments.add(self.department)
         self.member = User.objects.create_user(
             username="member",
             email="member@university.edu",
             password="pw",
             role=User.Role.CONTRIBUTOR,
         )
+        self.member.departments.add(self.department)
         self.outsider = User.objects.create_user(
             username="outsider",
             email="outsider@university.edu",
             password="pw",
             role=User.Role.CONTRIBUTOR,
         )
+        self.outsider.departments.add(self.department)
 
         self.individual_project = Project.objects.create(
             title="Private Research",
             scope=Project.Scope.INDIVIDUAL,
             owner=self.teacher,
             due_date=self.today + timedelta(days=7),
+            department=self.department,
         )
         self.individual_project.members.add(self.member)
 
@@ -155,6 +170,7 @@ class TaskFormTests(TestCase):
             title="Department Retreat",
             scope=Project.Scope.DEPARTMENT,
             owner=self.head,
+            department=self.department,
         )
 
     def test_assignee_queryset_scoped_by_project_type(self):
@@ -178,40 +194,47 @@ class TaskViewsTests(TestCase):
 
     def setUp(self):
         self.today = timezone.localdate()
+        self.department = Department.objects.create(name="Sistemas y Computación", code="SyC")
         self.head = User.objects.create_user(
             username="head",
             email="head@university.edu",
             password="StrongPassword123!",
             role=User.Role.HEAD_OF_DEPARTMENT,
         )
+        self.head.departments.add(self.department)
         self.teacher = User.objects.create_user(
             username="teacher",
             email="teacher@university.edu",
             password="StrongPassword123!",
             role=User.Role.TEACHER,
         )
+        self.teacher.departments.add(self.department)
         self.contributor = User.objects.create_user(
             username="contrib",
             email="contrib@university.edu",
             password="StrongPassword123!",
             role=User.Role.CONTRIBUTOR,
         )
+        self.contributor.departments.add(self.department)
         self.viewer = User.objects.create_user(
             username="viewer",
             email="viewer@university.edu",
             password="StrongPassword123!",
             role=User.Role.VIEWER,
         )
+        self.viewer.departments.add(self.department)
 
         self.dept_project = Project.objects.create(
             title="Accreditation Docs",
             scope=Project.Scope.DEPARTMENT,
             owner=self.head,
+            department=self.department,
         )
         self.private_project = Project.objects.create(
             title="Teacher Grant Proposal",
             scope=Project.Scope.INDIVIDUAL,
             owner=self.teacher,
+            department=self.department,
         )
         self.private_project.members.add(self.contributor)
 
@@ -252,7 +275,7 @@ class TaskViewsTests(TestCase):
         url = reverse("tasks:detail", kwargs={"pk": self.private_task.pk})
 
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
         self.client.force_login(self.contributor)
         self.assertEqual(self.client.get(url).status_code, 200)
