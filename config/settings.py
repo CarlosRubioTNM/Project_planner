@@ -1,5 +1,6 @@
 from pathlib import Path
 import environ
+import sys
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -58,7 +59,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    # "django_htmx.middleware.HtmxMiddleware",  # Uncomment if using django-htmx
+    "django_htmx.middleware.HtmxMiddleware",  
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -148,7 +149,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ==============================================================================
 # Production Security Hardening (active automatically when DEBUG=False)
 # ==============================================================================
-if not DEBUG:
+TESTING = "test" in sys.argv
+
+if not DEBUG and not TESTING:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_BROWSER_XSS_FILTER = True
