@@ -18,4 +18,9 @@ urlpatterns = [
         name="update_status",
     ),
     path("<int:pk>/delete/", views.TaskDeleteView.as_view(), name="delete"),
+    path(
+        "<int:pk>/quick-status/",
+        views.TaskQuickStatusUpdateView.as_view(),
+        name="quick_status",
+    ),
 ]

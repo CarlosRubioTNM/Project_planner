@@ -228,6 +228,7 @@ class ContributorDashboardView(LoginRequiredMixin, TemplateView):
                 )[:5],
                 "my_projects": my_projects[:10],
                 "department_projects": dept_projects,
+                "task_status_choices": Task.Status.choices,
             }
         )
         return context

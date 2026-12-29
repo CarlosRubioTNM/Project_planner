@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import (
@@ -12,6 +12,8 @@ from django.views.generic import (
     ListView,
     UpdateView,
 )
+from django.views import View
+from django.http import HttpResponseBadRequest
 
 from apps.projects.models import Project
 from apps.projects.views import get_visible_projects_for_user
@@ -29,6 +31,11 @@ class TaskListView(LoginRequiredMixin, ListView):
     template_name = "tasks/task_list.html"
     context_object_name = "tasks"
     paginate_by = 20
+
+    def get_template_names(self):
+        if self.request.headers.get("HX-Request"):
+            return ["tasks/partials/task_table.html"]
+        return [self.template_name]
 
     def get_queryset(self):
         visible_projects = get_visible_projects_for_user(self.request.user)
@@ -250,3 +257,31 @@ class TaskDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
 
     def get_success_url(self) -> str:
         return reverse("projects:detail", kwargs={"pk": self.object.project.pk})
+    
+class TaskQuickStatusUpdateView(LoginRequiredMixin, View):
+    """Updates a task's status inline via HTMX and returns the updated <tr>."""
+
+    def post(self, request, pk, *args, **kwargs):
+        visible_projects = get_visible_projects_for_user(request.user)
+        task = get_object_or_404(
+            Task.objects.select_related("project", "project__department"),
+            pk=pk,
+            project__in=visible_projects,
+        )
+
+        new_status = request.POST.get("status")
+        valid_statuses = {choice[0] for choice in Task.Status.choices}
+        if new_status not in valid_statuses:
+            return HttpResponseBadRequest("Invalid task status.")
+
+        task.status = new_status
+        task.save(update_fields=["status", "updated_at"])
+
+        return render(
+            request,
+            "tasks/partials/task_row.html",
+            {
+                "task": task,
+                "task_status_choices": Task.Status.choices,
+            },
+        )
