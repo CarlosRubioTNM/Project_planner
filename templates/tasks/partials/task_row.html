@@ -1,0 +1,30 @@
+<tr id="task-row-{{ task.pk }}" class="{% if task.status == 'DONE' %}table-success bg-opacity-10{% endif %}">
+    <td>
+        <a href="{% url 'tasks:detail' task.pk %}" class="fw-semibold text-decoration-none">
+            {{ task.title }}
+        </a>
+        <div class="small text-muted">{{ task.project.title }}</div>
+    </td>
+    <td>
+        <span class="badge bg-light text-dark border">{{ task.project.department.code }}</span>
+    </td>
+    <td>
+        <select
+            name="status"
+            class="form-select form-select-sm"
+            style="min-width: 130px;"
+            hx-post="{% url 'tasks:quick_status' task.pk %}"
+            hx-target="#task-row-{{ task.pk }}"
+            hx-swap="outerHTML"
+        >
+            {% for value, label in task_status_choices %}
+                <option value="{{ value }}" {% if task.status == value %}selected{% endif %}>
+                    {{ label }}
+                </option>
+            {% endfor %}
+        </select>
+    </td>
+    <td class="small {% if task.is_overdue %}text-danger fw-semibold{% endif %}">
+        {{ task.due_date|date:"M d, Y" }}
+    </td>
+</tr>

@@ -100,31 +100,7 @@
                     </thead>
                     <tbody>
                         {% for task in my_tasks %}
-                            <tr>
-                                <td>
-                                    <a href="{% url 'tasks:detail' task.pk %}" class="fw-semibold text-decoration-none">
-                                        {{ task.title }}
-                                    </a>
-                                    {% if task.is_overdue %}
-                                        <span class="badge bg-danger ms-1">Overdue</span>
-                                    {% endif %}
-                                </td>
-                                <td class="small text-muted">{{ task.project.title }}</td>
-                                <td>
-                                    <span class="badge bg-secondary-subtle text-dark border border-secondary-subtle">
-                                        {{ task.get_status_display }}
-                                    </span>
-                                </td>
-                                <td class="small">{{ task.due_date|date:"M d, Y"|default:"—" }}</td>
-                                <td class="text-end">
-                                    <a
-                                        href="{% url 'tasks:update_status' task.pk %}?next={% url 'dashboards:contributor' %}"
-                                        class="btn btn-sm btn-outline-primary"
-                                    >
-                                        Update
-                                    </a>
-                                </td>
-                            </tr>
+                            {% include "tasks/partials/task_row.html" with task=task task_status_choices=task_status_choices %}
                         {% empty %}
                             <tr>
                                 <td colspan="5" class="text-center text-muted py-4">

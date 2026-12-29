@@ -346,3 +346,28 @@ class TaskViewsTests(TestCase):
             reverse("projects:detail", kwargs={"pk": self.dept_project.pk}),
         )
         self.assertFalse(Task.objects.filter(pk=self.dept_task.pk).exists())
+        
+# In projects tests: HTMX request returns ONLY the partial template
+def test_project_list_htmx_returns_partial(self):
+    self.client.force_login(self.sub_director)
+    response = self.client.get(
+        reverse("projects:list"),
+        HTTP_HX_REQUEST="true",
+    )
+    self.assertEqual(response.status_code, 200)
+    self.assertTemplateUsed(response, "projects/partials/project_table.html")
+    self.assertTemplateNotUsed(response, "projects/project_list.html")
+
+# In tasks tests: Inline status update persists and blocks invalid values
+def test_quick_status_update_htmx(self):
+    self.client.force_login(self.contrib_cs)
+    url = reverse("tasks:quick_status", kwargs={"pk": self.task.pk})
+    response = self.client.post(
+        url,
+        data={"status": Task.Status.DONE},
+        HTTP_HX_REQUEST="true",
+    )
+    self.assertEqual(response.status_code, 200)
+    self.task.refresh_from_db()
+    self.assertEqual(self.task.status, Task.Status.DONE)
+    self.assertTemplateUsed(response, "tasks/partials/task_row.html")

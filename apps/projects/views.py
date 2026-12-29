@@ -79,6 +79,11 @@ class ProjectListView(LoginRequiredMixin, ListView):
     context_object_name = "projects"
     paginate_by = 15
 
+    def get_template_names(self):
+        if self.request.headers.get("HX-Request"):
+            return ["projects/partials/project_table.html"]
+        return [self.template_name]
+
     def get_queryset(self):
         user = self.request.user
         qs = get_visible_projects_for_user(user)
