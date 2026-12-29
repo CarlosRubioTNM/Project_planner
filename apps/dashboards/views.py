@@ -11,10 +11,14 @@ from apps.accounts.permissions import (
     HeadOfDepartmentRequiredMixin,
     SubDirectorRequiredMixin,
 )
+
+import calendar
+from collections import defaultdict
+from apps.projects.views import get_visible_projects_for_user
+from apps.accounts.models import CustomUser
 from apps.projects.models import Project
 from apps.tasks.models import Task
-
-User = get_user_model()
+from .models import DepartmentEvent
 
 User = get_user_model()
 
@@ -231,4 +235,134 @@ class ContributorDashboardView(LoginRequiredMixin, TemplateView):
                 "task_status_choices": Task.Status.choices,
             }
         )
+        return context
+    
+class DepartmentCalendarTVView(LoginRequiredMixin, TemplateView):
+    template_name = "dashboards/tv_calendar.html"
+
+    def get_template_names(self):
+        if self.request.headers.get("HX-Request"):
+            return ["dashboards/partials/tv_calendar_content.html"]
+        return [self.template_name]
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        today = timezone.localdate()
+
+        year = int(self.request.GET.get("year", today.year))
+        month = int(self.request.GET.get("month", today.month))
+
+        # Department scoping: TV/Viewer sees only their department(s)
+        if user.is_admin_role or user.is_sub_director:
+            departments = user.departments.filter(is_active=True)
+            if not departments.exists():
+                from apps.accounts.models import Department
+                departments = Department.objects.filter(is_active=True)
+        else:
+            departments = user.departments.filter(is_active=True)
+
+        visible_projects = get_visible_projects_for_user(user)
+
+        # 1. Tasks due this month
+        month_tasks = Task.objects.filter(
+            project__in=visible_projects,
+            due_date__year=year,
+            due_date__month=month,
+        ).select_related("project", "assigned_to")
+
+        # 2. Student visits & general events this month
+        month_events = DepartmentEvent.objects.filter(
+            department__in=departments,
+            date__year=year,
+            date__month=month,
+            is_recurring_yearly=False,
+        )
+
+        # 3. Recurring yearly events (e.g., manual birthdays)
+        recurring_events = DepartmentEvent.objects.filter(
+            department__in=departments,
+            date__month=month,
+            is_recurring_yearly=True,
+        )
+
+        # 4. Automatic user birthdays in this month
+        birthday_users = CustomUser.objects.filter(
+            departments__in=departments,
+            is_active=True,
+            birth_date__month=month,
+        ).distinct()
+
+        # Group items by day number (1..31)
+        day_items = defaultdict(list)
+        todays_birthdays = []
+
+        for task in month_tasks:
+            day_items[task.due_date.day].append({
+                "kind": "TASK",
+                "title": task.title,
+                "subtitle": task.project.title,
+                "status": task.status,
+            })
+
+        for ev in month_events:
+            day_items[ev.date.day].append({
+                "kind": ev.event_type,  # STUDENT_VISIT, BIRTHDAY, or GENERAL
+                "title": ev.title,
+                "subtitle": ev.location or "",
+                "time": ev.start_time,
+            })
+            if ev.event_type == DepartmentEvent.EventType.BIRTHDAY and ev.date.day == today.day and month == today.month:
+                todays_birthdays.append(ev.title)
+
+        for ev in recurring_events:
+            day_items[ev.date.day].append({
+                "kind": ev.event_type,
+                "title": ev.title,
+                "subtitle": ev.location or "",
+                "time": ev.start_time,
+            })
+            if ev.event_type == DepartmentEvent.EventType.BIRTHDAY and ev.date.day == today.day and month == today.month:
+                todays_birthdays.append(ev.title)
+
+        for b_user in birthday_users:
+            full_name = b_user.get_full_name() or b_user.username
+            day_items[b_user.birth_date.day].append({
+                "kind": "BIRTHDAY",
+                "title": f"Birthday: {full_name}",
+                "subtitle": "",
+            })
+            if b_user.birth_date.day == today.day and month == today.month:
+                todays_birthdays.append(full_name)
+
+        # Build calendar weeks matrix: list of lists of dicts
+        cal = calendar.Calendar(firstweekday=6)  # Start on Sunday
+        weeks = []
+        for week in cal.monthdayscalendar(year, month):
+            week_data = []
+            for day_num in week:
+                week_data.append({
+                    "day": day_num,
+                    "is_today": (year == today.year and month == today.month and day_num == today.day),
+                    "items": day_items.get(day_num, []) if day_num != 0 else [],
+                })
+            weeks.append(week_data)
+
+        # Previous / Next month navigation
+        prev_month, prev_year = (12, year - 1) if month == 1 else (month - 1, year)
+        next_month, next_year = (1, year + 1) if month == 12 else (month + 1, year)
+
+        context.update({
+            "today": today,
+            "current_year": year,
+            "current_month": month,
+            "month_name": calendar.month_name[month],
+            "departments": departments,
+            "weeks": weeks,
+            "todays_birthdays": todays_birthdays,
+            "prev_year": prev_year,
+            "prev_month": prev_month,
+            "next_year": next_year,
+            "next_month": next_month,
+        })
         return context

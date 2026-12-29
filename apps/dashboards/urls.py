@@ -20,4 +20,9 @@ urlpatterns = [
         views.ContributorDashboardView.as_view(),
         name="contributor",
     ),
+    path(
+        "calendar-tv/", 
+        views.DepartmentCalendarTVView.as_view(), 
+        name="calendar_tv"
+    ),
 ]

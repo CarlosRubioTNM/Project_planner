@@ -19,6 +19,7 @@ class CustomUserAdmin(UserAdmin):
         "email",
         "first_name",
         "last_name",
+        "birth_date",
         "role",
         "get_departments",
         "is_active",

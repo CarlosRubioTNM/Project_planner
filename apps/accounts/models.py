@@ -56,6 +56,12 @@ class CustomUser(AbstractUser):
         unique=True,
         help_text=_("Optional university staff or student ID."),
     )
+    
+    birth_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Used to display department birthday announcements on the TV calendar (year is hidden).",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
