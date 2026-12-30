@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -8,6 +8,7 @@ from django.utils import timezone
 from apps.projects.models import Project
 from apps.tasks.models import Task
 from apps.accounts.models import Department
+from .models import DepartmentEvent
 
 User = get_user_model()
 
@@ -304,3 +305,146 @@ class ContributorDashboardViewTests(DashboardsBaseTestCase):
         # department_projects shows department-wide projects
         dept_projects = set(response.context["department_projects"])
         self.assertEqual(dept_projects, {self.dept_active, self.dept_completed})
+
+class DepartmentCalendarTVTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+
+        # Two separate departments for isolation testing
+        self.dept_cs = Department.objects.create(name="Computer Science", code="CS")
+        self.dept_math = Department.objects.create(name="Mathematics", code="MATH")
+
+        # Users
+        self.viewer_cs = User.objects.create_user(
+            username="tv_viewer_cs",
+            email="tv_cs@example.edu",
+            password="Password123!",
+            role=User.Role.VIEWER,
+        )
+        self.viewer_cs.departments.add(self.dept_cs)
+
+        self.head_cs = User.objects.create_user(
+            username="head_cs",
+            email="head_cs@example.edu",
+            password="Password123!",
+            role=User.Role.HEAD_OF_DEPARTMENT,
+            first_name="Elena",
+            last_name="Rojas",
+            birth_date=date(1985, self.today.month, self.today.day),  # Birthday today!
+        )
+        self.head_cs.departments.add(self.dept_cs)
+
+        self.head_math = User.objects.create_user(
+            username="head_math",
+            email="head_math@example.edu",
+            password="Password123!",
+            role=User.Role.HEAD_OF_DEPARTMENT,
+            first_name="Marco",
+            last_name="Silva",
+            birth_date=date(1980, self.today.month, self.today.day),  # Different dept
+        )
+        self.head_math.departments.add(self.dept_math)
+
+        # Projects & Task due this month
+        self.cs_project = Project.objects.create(
+            title="CS Accreditation Prep",
+            department=self.dept_cs,
+            scope=Project.Scope.DEPARTMENT,
+            status=Project.Status.ACTIVE,
+            owner=self.head_cs,
+            start_date=self.today,
+            due_date=self.today + timedelta(days=15),
+        )
+        self.cs_task = Task.objects.create(
+            title="Submit Syllabus PDF",
+            project=self.cs_project,
+            assigned_to=self.head_cs,
+            status=Task.Status.TODO,
+            due_date=self.today,
+            created_by=self.head_cs,
+        )
+
+        # Department events: student visit & other-department event
+        self.cs_visit = DepartmentEvent.objects.create(
+            title="Intel Campus Visit",
+            event_type=DepartmentEvent.EventType.STUDENT_VISIT,
+            department=self.dept_cs,
+            date=self.today,
+            location="Main Gate",
+            created_by=self.head_cs,
+        )
+        self.math_visit = DepartmentEvent.objects.create(
+            title="Math Olympiad Trip",
+            event_type=DepartmentEvent.EventType.STUDENT_VISIT,
+            department=self.dept_math,
+            date=self.today,
+            location="Auditorium",
+            created_by=self.head_math,
+        )
+
+        self.url = reverse("dashboards:calendar_tv")
+
+    def test_requires_login(self):
+        response = self.client.get(self.url)
+        self.assertRedirects(response, f"{reverse('accounts:login')}?next={self.url}")
+
+    def test_viewer_sees_only_own_department_tasks_visits_and_birthdays(self):
+        self.client.force_login(self.viewer_cs)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        # Should see CS items
+        self.assertContains(response, self.cs_task.title)
+        self.assertContains(response, self.cs_visit.title)
+        self.assertContains(response, "Elena Rojas")
+
+        # Should NOT see MATH items
+        self.assertNotContains(response, self.math_visit.title)
+        self.assertNotContains(response, "Marco Silva")
+
+    def test_birthday_banner_shown_when_today_is_birthday(self):
+        self.client.force_login(self.viewer_cs)
+        response = self.client.get(self.url)
+
+        self.assertContains(response, "birthday-banner")
+        self.assertContains(response, "Happy Birthday, Elena Rojas!")
+        # Privacy check: birth year must NOT appear on the TV screen
+        self.assertNotContains(response, "1985")
+
+    def test_birthday_banner_hidden_when_no_birthday_today(self):
+        # Move birthday to a different day of the month
+        other_day = 1 if self.today.day != 1 else 2
+        self.head_cs.birth_date = date(1985, self.today.month, other_day)
+        self.head_cs.save()
+
+        self.client.force_login(self.viewer_cs)
+        response = self.client.get(self.url)
+
+        self.assertNotContains(response, 'class="birthday-banner')
+        self.assertNotContains(response, "Happy Birthday,")
+
+    def test_recurring_yearly_event_appears_in_different_year(self):
+        DepartmentEvent.objects.create(
+            title="Founders Anniversary",
+            event_type=DepartmentEvent.EventType.BIRTHDAY,
+            department=self.dept_cs,
+            date=date(2020, self.today.month, self.today.day),
+            is_recurring_yearly=True,
+            created_by=self.head_cs,
+        )
+
+        self.client.force_login(self.viewer_cs)
+        # Request a future year for the same month
+        response = self.client.get(
+            f"{self.url}?year={self.today.year + 2}&month={self.today.month}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Founders Anniversary")
+
+    def test_htmx_request_returns_partial_template_only(self):
+        self.client.force_login(self.viewer_cs)
+        response = self.client.get(self.url, HTTP_HX_REQUEST="true")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "dashboards/partials/tv_calendar_content.html")
+        self.assertTemplateNotUsed(response, "dashboards/tv_calendar.html")

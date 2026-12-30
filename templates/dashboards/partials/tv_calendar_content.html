@@ -1,0 +1,90 @@
+<!-- Top Header Bar -->
+<div class="d-flex justify-content-between align-items-center mb-3 px-2">
+    <div>
+        <h1 class="h2 fw-bold mb-0">
+            {{ month_name }} {{ current_year }}
+            {% for dept in departments %}
+                <span class="badge bg-info text-dark fs-6 ms-2">{{ dept.code }}</span>
+            {% endfor %}
+        </h1>
+        <div class="text-secondary small">
+            Last updated: {{ today|date:"l, M d, Y" }} &bull; Auto-refreshes every 5 minutes
+        </div>
+    </div>
+
+    <!-- Color Legend & Subtle Controls -->
+    <div class="d-flex align-items-center gap-3">
+        <span class="small"><span class="badge pill-task">Task Due</span></span>
+        <span class="small"><span class="badge pill-visit">Student Visit</span></span>
+        <span class="small"><span class="badge pill-birthday">Birthday</span></span>
+        <div class="btn-group btn-group-sm ms-2">
+            <a href="?year={{ prev_year }}&month={{ prev_month }}" class="btn btn-outline-light">&laquo;</a>
+            <a href="{% url 'dashboards:calendar_tv' %}" class="btn btn-outline-light">Today</a>
+            <a href="?year={{ next_year }}&month={{ next_month }}" class="btn btn-outline-light">&raquo;</a>
+            <a href="{% url 'dashboards:home' %}" class="btn btn-outline-secondary">Exit TV</a>
+        </div>
+    </div>
+</div>
+
+<!-- Stylized Birthday Congratulation Banner (shown ONLY when today has a birthday) -->
+{% if todays_birthdays %}
+    <div class="birthday-banner p-3 mb-3 text-center">
+        <div class="fs-3 fw-bold">
+            &#127881; Happy Birthday, {{ todays_birthdays|join:" &amp; " }}! &#127874;
+        </div>
+        <div class="fs-6 opacity-90">
+            Wishing you a wonderful day and a great year ahead from the whole department!
+        </div>
+    </div>
+{% endif %}
+
+<!-- Monthly Calendar Grid -->
+<div class="table-responsive">
+    <table class="table table-bordered calendar-grid mb-0" style="table-layout: fixed;">
+        <thead>
+            <tr>
+                <th>Sun</th>
+                <th>Mon</th>
+                <th>Tue</th>
+                <th>Wed</th>
+                <th>Thu</th>
+                <th>Fri</th>
+                <th>Sat</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for week in weeks %}
+                <tr>
+                    {% for cell in week %}
+                        <td class="calendar-cell {% if cell.day == 0 %}empty{% elif cell.is_today %}today{% endif %}">
+                            {% if cell.day != 0 %}
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold {% if cell.is_today %}badge bg-info text-dark fs-6{% else %}text-light{% endif %}">
+                                        {{ cell.day }}
+                                    </span>
+                                </div>
+
+                                {% for item in cell.items|slice:":3" %}
+                                    <div class="event-pill
+                                        {% if item.kind == 'STUDENT_VISIT' %}pill-visit
+                                        {% elif item.kind == 'BIRTHDAY' %}pill-birthday
+                                        {% elif item.kind == 'GENERAL' %}pill-general
+                                        {% else %}pill-task{% endif %}">
+                                        {% if item.time %}<strong class="me-1">{{ item.time|time:"H:i" }}</strong>{% endif %}
+                                        {{ item.title }}
+                                    </div>
+                                {% endfor %}
+
+                                {% if cell.items|length > 3 %}
+                                    <div class="small text-info mt-1 fw-semibold">
+                                        +{{ cell.items|length|add:"-3" }} more
+                                    </div>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
