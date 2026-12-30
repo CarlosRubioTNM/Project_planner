@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: department-project-planner
+    runtime: python
+    plan: free
+    buildCommand: "./build.sh"
+    startCommand: "python -m gunicorn config.asgi:application -k uvicorn.workers.UvicornWorker"
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: WEB_CONCURRENCY
+        value: 4
+      - key: DATABASE_URL
+        sync: false # Paste your NeonDB connection string manually in the Render Dashboard

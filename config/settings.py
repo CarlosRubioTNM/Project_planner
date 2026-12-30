@@ -1,9 +1,14 @@
 from pathlib import Path
 import environ
 import sys
+import dj_database_url
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Read .env file if it exists in the project root
+environ.Env.read_env(BASE_DIR / ".env")
 
 # Initialize environment variables
 env = environ.Env(
@@ -11,8 +16,7 @@ env = environ.Env(
     ALLOWED_HOSTS=(list, ["127.0.0.1", "localhost"]),
 )
 
-# Read .env file if it exists in the project root
-environ.Env.read_env(BASE_DIR / ".env")
+
 
 # ==============================================================================
 # Core Security Settings
@@ -86,12 +90,12 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database (PostgreSQL via DATABASE_URL, with local SQLite fallback)
 # ==============================================================================
 DATABASES = {
-    "default": env.db(
-        "DATABASE_URL",
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+    "default": dj_database_url.config(
+        default=os.getenv("DATABASE_URL"),
+        conn_max_age=300,
+        conn_health_checks=True,
     )
 }
-
 # ==============================================================================
 # Authentication & Password Validation
 # ==============================================================================
@@ -151,7 +155,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ==============================================================================
 TESTING = "test" in sys.argv
 
-if not DEBUG and not TESTING:
+if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_BROWSER_XSS_FILTER = True
@@ -161,3 +165,4 @@ if not DEBUG and not TESTING:
     SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=31536000)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
+    STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
